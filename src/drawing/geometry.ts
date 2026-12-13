@@ -85,12 +85,14 @@ export function textLayout(el: Extract<DrawEl, { type: 'text' }>) {
 export function timelineLayout(el: Extract<DrawEl, { type: 'timeline' }>) {
   const n = Math.max(1, el.events.length)
   const step = el.w / n
-  const labelSize = 34
+  const k = el.scale ?? 1
+  const labelSize = 34 * k
   return el.events.map((ev, i) => {
     const cx = el.x + step * (i + 0.5)
     const lines = wrapText(ev.label, labelSize, step - 12)
-    const dateWidth = wrapText(ev.date, 40, 99999, true)[0].width
-    return { cx, date: ev.date, dateWidth, lines, labelSize }
+    const dateSize = 40 * k
+    const dateWidth = wrapText(ev.date, dateSize, 99999, true)[0].width
+    return { cx, date: ev.date, dateWidth, dateSize, lines, labelSize, k }
   })
 }
 
@@ -122,7 +124,8 @@ export function bbox(el: DrawEl): Box {
     case 'timeline': {
       const lay = timelineLayout(el)
       const maxLines = Math.max(1, ...lay.map((l) => l.lines.length))
-      return { x: el.x, y: el.y - 64, w: el.w, h: 64 + 28 + maxLines * lineHeight(34) }
+      const k = el.scale ?? 1
+      return { x: el.x, y: el.y - 64 * k, w: el.w, h: (64 + 28) * k + maxLines * lineHeight(34 * k) }
     }
   }
 }
@@ -229,7 +232,7 @@ function transformEl(el: DrawEl, s: number, tx: number, ty: number): DrawEl {
     case 'icon':
       return { ...el, x: tx + el.x * s, y: ty + el.y * s, size: el.size * s }
     case 'timeline':
-      return { ...el, x: tx + el.x * s, y: ty + el.y * s, w: el.w * s }
+      return { ...el, x: tx + el.x * s, y: ty + el.y * s, w: el.w * s, scale: (el.scale ?? 1) * s }
   }
 }
 
@@ -246,7 +249,8 @@ export function fitSegments(segments: Segment[], region: Box): Segment[] {
   const ny = box.y * s
   const nw = box.w * s
   const nh = box.h * s
-  if (nx < region.x) tx = region.x - nx
+  if (s < 0.97) tx = region.x + (region.w - nw) / 2 - nx // shrunk: centre horizontally
+  else if (nx < region.x) tx = region.x - nx
   else if (nx + nw > region.x + region.w) tx = region.x + region.w - (nx + nw)
   if (ny < region.y) ty = region.y - ny
   else if (ny + nh > region.y + region.h) ty = region.y + region.h - (ny + nh)

@@ -1,4 +1,5 @@
-import { fitSegments, largestFreeRect, normalizeElement, uid, type Box } from '../drawing/geometry'
+import { fitSegments, largestFreeRect, uid, type Box } from '../drawing/geometry'
+import { contentBottom, normalizeElements, tidyLayout } from '../drawing/layout'
 import { ICON_NAMES } from '../drawing/icons'
 import { PAGE_H, PAGE_W, type Page, type Segment } from '../types'
 import type { Settings } from './store'
@@ -63,7 +64,8 @@ Page de ${PAGE_W} × ${PAGE_H} unités, origine en haut à gauche. Garde une mar
 ## Éléments disponibles (champ "type")
 - {"type":"text","x":..,"y":..,"text":"…","size":"title|large|medium|small","color":"…","align":"left|center","maxWidth":..}
   (x,y = coin haut-gauche ; si align="center", x = centre du texte. Largeur approx = nb de caractères × taille × 0,45 ; tailles : title 76, large 58, medium 46, small 38. Utilise maxWidth pour passer à la ligne.)
-- {"type":"rect","x":..,"y":..,"w":..,"h":..,"color":"…","fill":"…"}   (encadré ; "fill" optionnel = couleur de fond pâle)
+- {"type":"note","x":..,"y":..,"w":..,"title":"…","text":"…","color":"…","fill":"…","align":"left|center"}  (ENCADRÉ AVEC TEXTE : sa hauteur s'adapte toute seule au texte. "title" et "text" sont optionnels, "text" = 1 à 2 lignes courtes. À utiliser pour les définitions, les règles, « À retenir », les comparaisons.)
+- {"type":"rect","x":..,"y":..,"w":..,"h":..,"color":"…","fill":"…"}   (cadre vide, pour un schéma ; pour du texte encadré, utilise "note")
 - {"type":"ellipse","x":..,"y":..,"w":..,"h":..,"color":"…","fill":"…"}  (x,y = coin haut-gauche de la boîte englobante)
 - {"type":"arrow","from":[x,y],"to":[x,y],"color":"…","curve":0}   (curve entre -0.5 et 0.5 pour une flèche courbée)
 - {"type":"line","from":[x,y],"to":[x,y],"color":"…","dashed":false}
@@ -86,10 +88,12 @@ const TEACHING_RULES = `
 - Le contenu doit être exact. Si la question est ambiguë, choisis l'interprétation la plus utile pour un élève.
 
 ## Règles de mise en page
-- Organise la page en zones lisibles (colonnes, grille, frise en haut puis détails en dessous…), du haut-gauche vers le bas-droite dans l'ordre de l'explication.
-- AUCUN chevauchement : laisse au moins 30 unités entre deux éléments. Vérifie mentalement la largeur de chaque texte.
-- Les flèches relient des éléments sans passer dessus.
-- Maximum ~35 éléments au total.
+- Planifie d'abord une GRILLE : titre en haut (y 20 à 110), puis 2 ou 3 colonnes (ex. x 40-520, 560-1040, 1080-1560) et 2 ou 3 rangées. Chaque idée occupe sa propre case, remplie dans l'ordre de l'explication.
+- AUCUN chevauchement : laisse au moins 40 unités entre deux éléments. Calcule la largeur de chaque texte (caractères × taille × 0,45) et sa hauteur (lignes × taille × 1,12) ; donne un "maxWidth" égal à la largeur de sa case.
+- Ne mets jamais un "text" par-dessus un "rect" : pour du texte encadré, utilise "note".
+- Une icône illustre UNE idée précise et se place juste à gauche du mot-clé qu'elle illustre (icône size ~90, texte qui commence 70 unités après son centre, aligné verticalement). Pas d'icônes décoratives isolées ni alignées sans texte.
+- Les flèches relient deux éléments (de bord à bord) sans les traverser.
+- Préfère peu d'éléments bien espacés : 15 à 30 au total. Garde de l'espace vide.
 `
 
 const FORMAT_NEW = `
@@ -161,12 +165,19 @@ Réponds UNIQUEMENT avec un objet JSON valide : {"title":"Sous-titre court","seg
     .map((s: any) => ({
       id: uid('s'),
       narration: String(s?.narration ?? '').trim(),
-      elements: (Array.isArray(s?.elements) ? s.elements : []).map(normalizeElement).filter(Boolean),
+      elements: (Array.isArray(s?.elements) ? s.elements : []).flatMap(normalizeElements),
     }))
     .filter((s: Segment) => s.narration || s.elements.length)
   if (!segments.length) throw new AIError("L'IA n'a rien renvoyé d'exploitable. Réessaie.")
 
-  segments = fitSegments(segments, region)
+  if (ctx.kind === 'same_page') {
+    const existing = ctx.page.segments.flatMap((s) => s.elements)
+    segments = tidyLayout(fitSegments(segments, region), existing)
+    const bottom = contentBottom(segments.flatMap((s) => s.elements))
+    if (bottom > PAGE_H - 20) segments = fitSegments(segments, { x: region.x, y: region.y, w: region.w, h: PAGE_H - 20 - region.y })
+  } else {
+    segments = fitSegments(tidyLayout(segments), region)
+  }
   segments[0].question = question
   return {
     subject: typeof raw.subject === 'string' ? raw.subject.trim() : undefined,

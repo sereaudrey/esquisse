@@ -187,18 +187,18 @@ function ElementView({ el, p }: { el: DrawEl; p: number }) {
             const lh = ev.labelSize * 1.12
             return (
               <g key={i}>
-                <circle cx={ev.cx} cy={el.y} r={8} fill={el.color} opacity={Math.min(1, q * 4)} />
+                <circle cx={ev.cx} cy={el.y} r={8 * ev.k} fill={el.color} opacity={Math.min(1, q * 4)} />
                 <TextLines
                   id={`${el.id}d${i}`}
-                  lines={[{ text: ev.date, width: ev.dateWidth, x: ev.cx - ev.dateWidth / 2, baseline: el.y - 24 }]}
-                  size={40}
+                  lines={[{ text: ev.date, width: ev.dateWidth, x: ev.cx - ev.dateWidth / 2, baseline: el.y - 24 * ev.k }]}
+                  size={ev.dateSize}
                   color={el.color}
                   bold
                   p={Math.min(1, q * 2.5)}
                 />
                 <TextLines
                   id={`${el.id}l${i}`}
-                  lines={ev.lines.map((l, k) => ({ ...l, x: ev.cx - l.width / 2, baseline: el.y + 52 + k * lh }))}
+                  lines={ev.lines.map((l, k) => ({ ...l, x: ev.cx - l.width / 2, baseline: el.y + 52 * ev.k + k * lh }))}
                   size={ev.labelSize}
                   color="#1f2328"
                   p={Math.max(0, q * 1.6 - 0.6)}

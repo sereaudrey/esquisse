@@ -1,4 +1,5 @@
-import { normalizeElement, uid } from '../drawing/geometry'
+import { uid } from '../drawing/geometry'
+import { normalizeElements } from '../drawing/layout'
 import type { DrawEl, Subject } from '../types'
 
 // A built-in example lesson, so the app can be tried without an API key.
@@ -93,7 +94,7 @@ export function makeDemoSubject(): Subject {
         segments: RAW.map((s, i) => ({
           id: uid('s'),
           narration: s.narration,
-          elements: s.elements.map(normalizeElement).filter(Boolean) as DrawEl[],
+          elements: s.elements.flatMap(normalizeElements) as DrawEl[],
           question: i === 0 ? 'Explique-moi la Révolution française' : undefined,
         })),
       },

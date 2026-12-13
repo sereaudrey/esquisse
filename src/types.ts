@@ -27,6 +27,7 @@ export type TimelineEl = {
   y: number
   w: number
   color: string
+  scale?: number
   events: { label: string; date: string }[]
 }
 
