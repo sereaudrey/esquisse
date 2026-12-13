@@ -24,19 +24,18 @@ export function Modal({ children, onClose, title }: { children: React.ReactNode;
 }
 
 export function PlacementDialog({
-  question, pageTitle, subjectTitle, roomLeft, suggestion, onChoose, onCancel,
+  question, pageTitle, subjectTitle, suggestion, onChoose, onCancel,
 }: {
   question: string
   pageTitle: string
   subjectTitle: string
-  roomLeft: boolean
   suggestion: { choice: FollowUpChoice; reason: string } | null
   onChoose: (c: FollowUpChoice) => void
   onCancel: () => void
 }) {
   const options: { c: FollowUpChoice; label: string; sub: string }[] = [
-    { c: 'same_page', label: 'Ajouter sur ce dessin', sub: roomLeft ? `Compléter « ${pageTitle} »` : 'Plus assez de place sur ce dessin' },
-    { c: 'new_page', label: 'Démarrer une nouvelle page', sub: `Dans le sujet « ${subjectTitle} »` },
+    { c: 'same_page', label: 'Continuer ce dessin', sub: `La suite s’ajoute sous « ${pageTitle} »` },
+    { c: 'new_page', label: 'Nouvelle page', sub: `Une page annexe dans « ${subjectTitle} »` },
   ]
   if (suggestion?.choice === 'new_subject') options.push({ c: 'new_subject', label: 'Nouveau sujet', sub: 'Ça n’a pas de rapport avec ce sujet' })
   return (
@@ -48,7 +47,6 @@ export function PlacementDialog({
           <button
             key={o.c}
             className={'choice' + (suggestion?.choice === o.c ? ' recommended' : '')}
-            disabled={o.c === 'same_page' && !roomLeft}
             onClick={() => {
               unlockSpeech()
               onChoose(o.c)

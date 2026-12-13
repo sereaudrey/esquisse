@@ -47,7 +47,7 @@ function overlapRatio(a: Box, b: Box) {
   return (ix * iy) / Math.max(1, Math.min(a.w * a.h, b.w * b.h))
 }
 
-function translate(el: DrawEl, dx: number, dy: number): DrawEl {
+export function translate(el: DrawEl, dx: number, dy: number): DrawEl {
   const P = (p: Pt): Pt => [p[0] + dx, p[1] + dy]
   switch (el.type) {
     case 'line':

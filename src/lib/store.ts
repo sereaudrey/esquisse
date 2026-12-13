@@ -41,7 +41,7 @@ type State = {
   open: (subjectId: string, pageId?: string) => void
   addSubject: (s: Subject) => void
   addPage: (subjectId: string, page: Page) => void
-  appendSegments: (pageId: string, segs: Segment[]) => void
+  appendSegments: (pageId: string, segs: Segment[], height?: number) => void
   setAnnotations: (pageId: string, strokes: Stroke[]) => void
   renameSubject: (id: string, title: string) => void
   deleteSubject: (id: string) => void
@@ -84,7 +84,8 @@ export const useStore = create<State>((set, get) => ({
       currentSubjectId: subjectId,
       currentPageId: page.id,
     }),
-  appendSegments: (pageId, segs) => set({ subjects: mapPage(get().subjects, pageId, (p) => ({ ...p, segments: [...p.segments, ...segs] })) }),
+  appendSegments: (pageId, segs, height) =>
+    set({ subjects: mapPage(get().subjects, pageId, (p) => ({ ...p, segments: [...p.segments, ...segs], height: height ?? p.height })) }),
   setAnnotations: (pageId, strokes) => set({ subjects: mapPage(get().subjects, pageId, (p) => ({ ...p, annotations: strokes })) }),
   renameSubject: (id, title) => set({ subjects: get().subjects.map((s) => (s.id === id ? { ...s, title } : s)) }),
   deleteSubject: (id) => {

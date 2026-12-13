@@ -1,23 +1,10 @@
-import { bbox, fitSegments, largestFreeRect, uid, unionBox, type Box } from '../drawing/geometry'
-import { contentBottom, normalizeElements, tidyLayout } from '../drawing/layout'
+import { COLORS, fitSegments, textLayout, uid, type Box } from '../drawing/geometry'
+import { contentBottom, normalizeElements, tidyLayout, translate } from '../drawing/layout'
 import { ICON_NAMES } from '../drawing/icons'
-import { PAGE_H, PAGE_W, type Page, type Segment } from '../types'
+import { PAGE_H, PAGE_W, type DrawEl, type Page, type Segment } from '../types'
 import type { Settings } from './store'
 
 export class AIError extends Error {}
-/** Thrown when a follow-up would have to be shrunk too much to fit on the page. */
-export class NoRoomError extends Error {}
-
-const MIN_FOLLOW_W = 600
-const MIN_FOLLOW_H = 250
-const MIN_FOLLOW_SCALE = 0.72
-
-/** Whether a page still has a free area big enough for a follow-up drawing. */
-export function hasRoom(page: Page) {
-  const r = largestFreeRect(page.segments.flatMap((s) => s.elements))
-  return r.w >= MIN_FOLLOW_W && r.h >= MIN_FOLLOW_H && r.w * r.h >= 600 * 340
-}
-
 /** Thrown when the user cancels a request. */
 export class CancelledError extends Error {}
 
@@ -126,16 +113,12 @@ Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour :
 Le premier segment dessine le titre de la page en haut (size "title", align "center", x=800, y=30).
 `
 
-function regionText(r: Box) {
-  return `x de ${Math.round(r.x)} à ${Math.round(r.x + r.w)}, y de ${Math.round(r.y)} à ${Math.round(r.y + r.h)} (largeur ${Math.round(r.w)}, hauteur ${Math.round(r.h)})`
-}
-
 export type LessonContext =
   | { kind: 'new_subject' }
   | { kind: 'new_page'; subjectTitle: string; previousPages: Page[] }
   | { kind: 'same_page'; subjectTitle: string; page: Page }
 
-export type Lesson = { subject?: string; title: string; segments: Segment[] }
+export type Lesson = { subject?: string; title: string; segments: Segment[]; pageHeight?: number }
 
 const pageSummary = (p: Page, max = 1800) => {
   const t = p.segments.map((s) => s.narration).join(' ')
@@ -155,12 +138,13 @@ export async function generateLesson(settings: Settings, question: string, ctx: 
     const prev = ctx.previousPages.map((p) => `- « ${p.title} » : ${pageSummary(p, 500)}`).join('\n')
     user = `Sujet en cours : « ${ctx.subjectTitle} ». Pages déjà expliquées :\n${prev}\n\nNouvelle question de l'élève (nouvelle page, appuie-toi sur ce qui a déjà été vu si utile) : « ${question} »`
   } else {
-    const all = ctx.page.segments.flatMap((s) => s.elements)
-    region = largestFreeRect(all)
+    region = { x: 40, y: 20, w: PAGE_W - 80, h: PAGE_H - 40 }
     system += `
 ## Format de réponse
-C'est une question de suivi : tu COMPLÈTES une page déjà dessinée. Dessine UNIQUEMENT dans la zone libre : ${regionText(region)}.
-Sois plus bref que pour une page entière (2 à 5 segments, 4 à 10 éléments, petit sous-titre "medium" en haut de la zone). Garde des tailles de texte normales (medium/small) et mets moins de choses plutôt que de les rapetisser. Pas de nouveau titre de page.
+C'est une question de suivi sur le même dessin : ta réponse est dessinée dans une NOUVELLE SECTION ajoutée sous le dessin existant.
+Cette section est une zone vierge de ${PAGE_W} de large et jusqu'à ${PAGE_H} de haut, avec ses propres coordonnées (y = 0 en haut de la section).
+Sois plus bref que pour une page entière (2 à 6 segments, 5 à 15 éléments). Commence par un sous-titre (size "large", x=40, y=20), pas de grand titre. Tailles de texte normales.
+Fais des liens avec ce qui a déjà été expliqué quand c'est utile.
 Réponds UNIQUEMENT avec un objet JSON valide : {"title":"Sous-titre court","segments":[{"narration":"…","elements":[…]}]}`
     user = `Page « ${ctx.page.title} » (sujet « ${ctx.subjectTitle} »). Ce qui a déjà été expliqué : ${pageSummary(ctx.page)}\n\nQuestion de suivi de l'élève : « ${question} »`
   }
@@ -195,12 +179,24 @@ Réponds UNIQUEMENT avec un objet JSON valide : {"title":"Sous-titre court","seg
   if (!segments.length) throw new AIError("L'IA n'a rien renvoyé d'exploitable. Réessaie.")
 
   if (ctx.kind === 'same_page') {
+    // Lay the section out on its own, then place it below the existing drawing.
+    segments = fitSegments(tidyLayout(segments), region)
     const existing = ctx.page.segments.flatMap((s) => s.elements)
-    const box = unionBox(segments.flatMap((s) => s.elements).map(bbox))
-    if (box && Math.min(region.w / box.w, region.h / box.h) < MIN_FOLLOW_SCALE) throw new NoRoomError()
-    segments = tidyLayout(fitSegments(segments, region), existing)
+    const annBottom = Math.max(0, ...ctx.page.annotations.flatMap((a) => a.points.map((q) => q[1] + a.size)))
+    const top = Math.max(contentBottom(existing), annBottom) + 50
+    const header: DrawEl[] = [
+      { id: uid(), type: 'line', from: [60, top], to: [PAGE_W - 60, top], color: COLORS.gray, dashed: true },
+      { id: uid(), type: 'text', x: 60, y: top + 14, text: `« ${question} »`, size: 32, color: COLORS.gray, align: 'left', maxWidth: PAGE_W - 120 },
+    ]
+    const headerH = 14 + textLayout(header[1] as Extract<DrawEl, { type: 'text' }>).length * 32 * 1.12 + 10
+    segments = segments.map((s) => ({ ...s, elements: s.elements.map((e) => translate(e, 0, top + headerH)) }))
+    segments[0] = { ...segments[0], elements: [...header, ...segments[0].elements] }
     const bottom = contentBottom(segments.flatMap((s) => s.elements))
-    if (bottom > PAGE_H - 20) segments = fitSegments(segments, { x: region.x, y: region.y, w: region.w, h: PAGE_H - 20 - region.y })
+    return {
+      title: String(raw.title ?? question).trim().slice(0, 80),
+      segments: segments.map((s, i) => (i === 0 ? { ...s, question } : s)),
+      pageHeight: Math.max(ctx.page.height ?? PAGE_H, Math.ceil(bottom + 50)),
+    }
   } else {
     segments = fitSegments(tidyLayout(segments), region)
   }
@@ -222,17 +218,14 @@ export async function suggestPlacement(
   otherPages: string[],
   signal?: AbortSignal,
 ): Promise<{ choice: FollowUpChoice; reason: string }> {
-  const free = largestFreeRect(page.segments.flatMap((s) => s.elements))
-  const freePct = Math.round(((free.w * free.h) / (PAGE_W * PAGE_H)) * 100)
   const system = `Tu aides une app de tableau blanc éducatif à ranger une nouvelle question. Une page = un seul concept.
 Choix possibles :
-- "same_page" : la question approfondit ou précise le concept de la page actuelle (et il reste de la place : au moins ~15 % libre).
-- "new_page" : un autre concept du même sujet (ex : sujet "Anglais", page "Présent simple", question "et le futur ?").
+- "same_page" : la question approfondit, précise ou illustre le concept de la page actuelle (la réponse sera dessinée à la suite, sous le dessin).
+- "new_page" : un autre concept du même sujet, qui mérite sa propre page annexe (ex : sujet "Anglais", page "Présent simple", question "et le futur ?" ; ou page "Révolution française", question "qui est Napoléon ?").
 - "new_subject" : sans rapport avec le sujet.
 Réponds UNIQUEMENT en JSON : {"choice":"same_page|new_page|new_subject","reason":"une phrase courte et amicale, en tutoyant, qui explique ta suggestion"}`
   const user = `Sujet : « ${subjectTitle} ». Autres pages : ${otherPages.map((t) => `« ${t} »`).join(', ') || 'aucune'}.
 Page actuelle : « ${page.title} » — ${pageSummary(page, 700)}
-Place libre sur la page : ${freePct} %.
 Nouvelle question : « ${question} »`
   const raw = extractJson(
     await chat(
@@ -246,7 +239,5 @@ Nouvelle question : « ${question} »`
     ),
   )
   const choice: FollowUpChoice = ['same_page', 'new_page', 'new_subject'].includes(raw?.choice) ? raw.choice : 'new_page'
-  if (choice === 'same_page' && !hasRoom(page))
-    return { choice: 'new_page', reason: 'Ce dessin est presque plein : je te propose de continuer sur une nouvelle page pour que ce soit bien lisible.' }
   return { choice, reason: String(raw?.reason ?? '') }
 }

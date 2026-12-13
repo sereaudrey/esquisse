@@ -56,6 +56,7 @@ export type Page = {
   segments: Segment[]
   annotations: Stroke[]
   createdAt: number
+  height?: number // grows when follow-ups are added below (default PAGE_H)
 }
 
 export type Subject = {

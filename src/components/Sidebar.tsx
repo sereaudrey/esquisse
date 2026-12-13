@@ -13,7 +13,7 @@ export function Sidebar({ onClose, onSettings }: { onClose: () => void; onSettin
   const subjects = useStore((s) => s.subjects)
   const currentSubjectId = useStore((s) => s.currentSubjectId)
   const currentPageId = useStore((s) => s.currentPageId)
-  const { open, newBoard, renameSubject, deleteSubject } = useStore.getState()
+  const { open, newBoard, renameSubject, deleteSubject, deletePage } = useStore.getState()
   const [menu, setMenu] = useState<string | null>(null)
 
   const sorted = [...subjects].sort((a, b) => b.updatedAt - a.updatedAt)
@@ -80,9 +80,22 @@ export function Sidebar({ onClose, onSettings }: { onClose: () => void; onSettin
               {active && (
                 <div className="pages">
                   {s.pages.map((p) => (
-                    <button key={p.id} className={'page-link' + (p.id === currentPageId ? ' active' : '')} onClick={() => open(s.id, p.id)}>
-                      <Icon name="page" size={15} /> {p.title}
-                    </button>
+                    <div key={p.id} className={'page-link' + (p.id === currentPageId ? ' active' : '')} onClick={() => open(s.id, p.id)}>
+                      <Icon name="page" size={15} />
+                      <span className="page-title">{p.title}</span>
+                      <button
+                        className="page-del"
+                        aria-label={`Supprimer la page ${p.title}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          const last = s.pages.length === 1
+                          if (confirm(last ? `Supprimer « ${p.title} » ? C'est la seule page : le sujet « ${s.title} » sera supprimé aussi.` : `Supprimer la page « ${p.title} » ?`))
+                            deletePage(p.id)
+                        }}
+                      >
+                        <Icon name="trash" size={15} />
+                      </button>
+                    </div>
                   ))}
                 </div>
               )}

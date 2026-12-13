@@ -6,7 +6,7 @@ import { Icon } from './components/Icon'
 import { PlayerBar } from './components/PlayerBar'
 import { Sidebar } from './components/Sidebar'
 import { ink, uid } from './drawing/geometry'
-import { AIError, CancelledError, generateLesson, hasRoom, NoRoomError, suggestPlacement, type FollowUpChoice, type LessonContext } from './lib/ai'
+import { AIError, CancelledError, generateLesson, suggestPlacement, type FollowUpChoice, type LessonContext } from './lib/ai'
 import { makeDemoSubject } from './lib/demo'
 import { player, usePlayer } from './lib/player'
 import { unlockSpeech } from './lib/speech'
@@ -122,7 +122,7 @@ export default function App() {
 
       if (ctx.kind === 'same_page') {
         const all = [...ctx.page.segments, ...lesson.segments]
-        store.appendSegments(ctx.page.id, lesson.segments)
+        store.appendSegments(ctx.page.id, lesson.segments, lesson.pageHeight)
         startPlaying(ctx.page, ctx.page.segments.length, all)
       } else {
         const newPage: Page = { id: uid('p'), title: lesson.title, segments: lesson.segments, annotations: [], createdAt: Date.now() }
@@ -140,12 +140,6 @@ export default function App() {
       }
     } catch (e) {
       if (e instanceof CancelledError || ctrl.signal.aborted) return
-      if (e instanceof NoRoomError) {
-        setNotice('Plus assez de place sur ce dessin : je continue sur une nouvelle page.')
-        abortRef.current = null
-        generate(question, 'new_page')
-        return
-      }
       console.error(e)
       setNotice(e instanceof AIError ? e.message : 'Oups, quelque chose s’est mal passé. Réessaie.')
       if (e instanceof AIError && /clé/i.test(e.message)) setSettingsOpen(true)
@@ -290,6 +284,7 @@ export default function App() {
               penColor={penColor}
               dark={dark}
               viewKey={page?.id}
+              pageHeight={page?.height}
               onPenDetected={() => {}}
             />
             {!page && !loading && (
@@ -346,7 +341,6 @@ export default function App() {
       {placement && subject && page && (
         <PlacementDialog
           question={placement.question}
-          roomLeft={hasRoom(page)}
           pageTitle={page.title}
           subjectTitle={subject.title}
           suggestion={placement.thinking ? null : placement.suggestion}

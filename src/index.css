@@ -89,7 +89,7 @@ input, select { font: inherit; color: inherit; }
 .subject-menu button { display: flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; }
 .subject-menu .danger { color: var(--danger); }
 .pages { display: flex; flex-direction: column; padding: 0 8px 8px 14px; }
-.page-link { display: flex; align-items: center; gap: 7px; text-align: left; padding: 7px 10px; border-radius: 9px; font-size: 14.5px; color: var(--muted); }
+.page-link { display: flex; align-items: center; gap: 7px; text-align: left; padding: 4px 4px 4px 10px; cursor: pointer; border-radius: 9px; font-size: 14.5px; color: var(--muted); }
 .page-link.active { background: var(--surface); color: var(--ink); font-weight: 600; }
 .settings-btn { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; color: var(--muted); }
 
@@ -210,4 +210,11 @@ input, select { font: inherit; color: inherit; }
 }
 .zoom-ctrl button { width: 38px; height: 34px; font-size: 20px; font-weight: 600; }
 .zoom-ctrl .zoom-level { width: auto; padding: 0 6px; font-size: 13px; color: var(--muted); min-width: 52px; }
-.board:not(.zoomed) + .zoom-ctrl { opacity: 0.55; }
+.zoom-ctrl:not(.active) { opacity: 0.55; }
+.zoom-ctrl .overview-btn { width: auto; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--accent); border-right: 1px solid var(--line); }
+.scroll-track { position: absolute; right: 4px; top: 10px; bottom: 56px; width: 5px; border-radius: 9px; pointer-events: none; }
+.scroll-thumb { position: absolute; left: 0; right: 0; border-radius: 9px; background: color-mix(in srgb, var(--ink) 30%, transparent); }
+
+.page-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 3px 0; }
+.page-del { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); opacity: 0.7; flex-shrink: 0; }
+.page-del:active { background: var(--soft-press); color: var(--danger); }
