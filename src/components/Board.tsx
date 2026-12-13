@@ -1,7 +1,7 @@
 import { getStroke } from 'perfect-freehand'
 import { useMemo, useRef, useState } from 'react'
 import { Element } from '../drawing/Elements'
-import { uid } from '../drawing/geometry'
+import { ink, uid } from '../drawing/geometry'
 import { drawDuration, elementWindows, type PlayerState } from '../lib/player'
 import { PAGE_H, PAGE_W, type Segment, type Stroke } from '../types'
 
@@ -29,8 +29,8 @@ function strokePath(s: Stroke) {
   return d.join(' ')
 }
 
-const StrokeView = ({ s }: { s: Stroke }) => (
-  <path d={strokePath(s)} fill={s.color} opacity={s.tool === 'highlighter' ? 0.32 : 1} />
+const StrokeView = ({ s, dark }: { s: Stroke; dark: boolean }) => (
+  <path d={strokePath(s)} fill={ink(s.color, dark)} opacity={s.tool === 'highlighter' ? 0.32 : 1} />
 )
 
 type Props = {
@@ -40,11 +40,12 @@ type Props = {
   onAnnotations: (s: Stroke[]) => void
   tool: Tool
   penColor: string
+  dark: boolean
   onPenDetected: () => void
   children?: React.ReactNode
 }
 
-export function Board({ segments, playhead, annotations, onAnnotations, tool, penColor, onPenDetected, children }: Props) {
+export function Board({ segments, playhead, annotations, onAnnotations, tool, penColor, onPenDetected, children, dark }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [live, setLive] = useState<Stroke | null>(null)
   const liveRef = useRef<Stroke | null>(null)
@@ -150,18 +151,18 @@ export function Board({ segments, playhead, annotations, onAnnotations, tool, pe
       onPointerUp={onUp}
       onPointerCancel={onUp}
     >
-      <rect x={0} y={0} width={PAGE_W} height={PAGE_H} fill="#fff" />
+      <rect x={0} y={0} width={PAGE_W} height={PAGE_H} fill={dark ? '#22262b' : '#fff'} />
       <g>
         {segments.map((seg, si) =>
-          seg.elements.map((el, ei) => <Element key={el.id} el={el} p={progressOf(si, ei)} />),
+          seg.elements.map((el, ei) => <Element key={el.id} el={el} p={progressOf(si, ei)} dark={dark} />),
         )}
       </g>
       {children}
       <g className="annotations">
         {annotations.map((s) => (
-          <StrokeView key={s.id} s={s} />
+          <StrokeView key={s.id} s={s} dark={dark} />
         ))}
-        {live && <StrokeView s={live} />}
+        {live && <StrokeView s={live} dark={dark} />}
       </g>
     </svg>
   )

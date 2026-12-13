@@ -1,7 +1,7 @@
 import rough from 'roughjs'
 import { memo } from 'react'
 import type { DrawEl, Pt } from '../types'
-import { FONT, textLayout, timelineLayout } from './geometry'
+import { FONT, ink, textLayout, timelineLayout } from './geometry'
 import { ICONS } from './icons'
 
 const gen = rough.generator()
@@ -106,9 +106,9 @@ function StrokeSeq({ paths, p, color, width, transform }: { paths: RP[]; p: numb
   )
 }
 
-function Fill({ el, p }: { el: DrawEl; p: number }) {
+function Fill({ el, p, dark }: { el: DrawEl; p: number; dark?: boolean }) {
   if (!('fill' in el) || !el.fill || p <= 0) return null
-  const o = 0.22 * Math.min(1, p * 1.4)
+  const o = (dark ? 0.13 : 0.22) * Math.min(1, p * 1.4)
   if (el.type === 'rect') return <rect x={el.x} y={el.y} width={el.w} height={el.h} rx={8} fill={el.fill} opacity={o} />
   if (el.type === 'ellipse') return <ellipse cx={el.x + el.w / 2} cy={el.y + el.h / 2} rx={el.w / 2} ry={el.h / 2} fill={el.fill} opacity={o} />
   if (el.type === 'path') return <polygon points={el.points.map((q) => q.join(',')).join(' ')} fill={el.fill} opacity={o} />
@@ -157,8 +157,20 @@ function TextLines({
   )
 }
 
-function ElementView({ el, p }: { el: DrawEl; p: number }) {
+const darkCache = new WeakMap<DrawEl, DrawEl>()
+/** Same element with chalk colours (cached so rough paths stay cached too). */
+function darkVersion(el: DrawEl): DrawEl {
+  let d = darkCache.get(el)
+  if (!d) {
+    d = { ...el, color: ink(el.color, true), ...('fill' in el && el.fill ? { fill: ink(el.fill, true) } : {}) } as DrawEl
+    darkCache.set(el, d)
+  }
+  return d
+}
+
+function ElementView({ el: src, p, dark }: { el: DrawEl; p: number; dark?: boolean }) {
   if (p <= 0) return null
+  const el = dark ? darkVersion(src) : src
   switch (el.type) {
     case 'text':
       return <TextLines id={el.id} lines={textLayout(el)} size={el.size} color={el.color} bold={el.bold} p={p} />
@@ -200,7 +212,7 @@ function ElementView({ el, p }: { el: DrawEl; p: number }) {
                   id={`${el.id}l${i}`}
                   lines={ev.lines.map((l, k) => ({ ...l, x: ev.cx - l.width / 2, baseline: el.y + 52 * ev.k + k * lh }))}
                   size={ev.labelSize}
-                  color="#1f2328"
+                  color={ink('#1f2328', !!dark)}
                   p={Math.max(0, q * 1.6 - 0.6)}
                 />
               </g>
@@ -212,11 +224,11 @@ function ElementView({ el, p }: { el: DrawEl; p: number }) {
     default:
       return (
         <g>
-          <Fill el={el} p={p} />
+          <Fill el={el} p={p} dark={dark} />
           <StrokeSeq paths={roughPaths(el)} p={p} color={el.color} width={el.type === 'arrow' ? 3.6 : 4} />
         </g>
       )
   }
 }
 
-export const Element = memo(ElementView, (a, b) => a.el === b.el && (a.p === b.p || (a.p >= 1 && b.p >= 1)))
+export const Element = memo(ElementView, (a, b) => a.el === b.el && a.dark === b.dark && (a.p === b.p || (a.p >= 1 && b.p >= 1)))

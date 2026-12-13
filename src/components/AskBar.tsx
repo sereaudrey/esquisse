@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from './Icon'
 
 const Recognition: any = typeof window !== 'undefined' ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : undefined
 
 export function AskBar({
-  onAsk, disabled, placeholder, onNotice,
+  onAsk, disabled, placeholder, onNotice, restore,
 }: {
+  restore?: { text: string; n: number } | null
   onAsk: (q: string) => void
   disabled: boolean
   placeholder: string
@@ -15,6 +16,9 @@ export function AskBar({
   const [listening, setListening] = useState(false)
   const recRef = useRef<any>(null)
   const baseRef = useRef('')
+  useEffect(() => {
+    if (restore) setText(restore.text)
+  }, [restore])
 
   const submit = () => {
     const q = text.trim()

@@ -8,6 +8,7 @@ export type Settings = {
   model: string
   voiceURI?: string
   rate: number
+  theme: 'auto' | 'light' | 'dark'
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -15,6 +16,7 @@ const DEFAULT_SETTINGS: Settings = {
   baseUrl: 'https://api.mammouth.ai/v1',
   model: 'gpt-4.1',
   rate: 1,
+  theme: 'auto',
 }
 
 const SETTINGS_KEY = 'esquisse-settings'

@@ -16,6 +16,24 @@ export const COLORS: Record<string, string> = {
   yellow: '#d9a400',
 }
 
+// Brighter "chalk" versions of the inks, for the dark board.
+const DARK_INK: Record<string, string> = {
+  [COLORS.black]: '#ecebe8',
+  [COLORS.blue]: '#7cb0ff',
+  [COLORS.red]: '#ff7a70',
+  [COLORS.green]: '#5fd68a',
+  [COLORS.orange]: '#ffa65c',
+  [COLORS.purple]: '#bb98ff',
+  [COLORS.brown]: '#d9a46e',
+  [COLORS.gray]: '#a9adb4',
+  [COLORS.pink]: '#ff86bd',
+  [COLORS.yellow]: '#ffd54a',
+}
+export function ink(c: string, dark: boolean) {
+  if (!dark) return c
+  return DARK_INK[c.toLowerCase()] ?? c
+}
+
 const COLOR_ALIASES: Record<string, string> = {
   noir: 'black', bleu: 'blue', rouge: 'red', vert: 'green', violet: 'purple',
   marron: 'brown', gris: 'gray', grey: 'gray', rose: 'pink', jaune: 'yellow',

@@ -5,8 +5,8 @@ import { PlacementDialog, SettingsDialog } from './components/Dialogs'
 import { Icon } from './components/Icon'
 import { PlayerBar } from './components/PlayerBar'
 import { Sidebar } from './components/Sidebar'
-import { uid } from './drawing/geometry'
-import { AIError, generateLesson, suggestPlacement, type FollowUpChoice, type LessonContext } from './lib/ai'
+import { ink, uid } from './drawing/geometry'
+import { AIError, CancelledError, generateLesson, suggestPlacement, type FollowUpChoice, type LessonContext } from './lib/ai'
 import { makeDemoSubject } from './lib/demo'
 import { player, usePlayer } from './lib/player'
 import { unlockSpeech } from './lib/speech'
@@ -31,15 +31,39 @@ export default function App() {
   const st = usePlayer()
 
   const [fontsReady, setFontsReady] = useState(false)
+  const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  const dark = settings.theme === 'dark' || (settings.theme !== 'light' && systemDark)
+  useEffect(() => {
+    const mq = matchMedia('(prefers-color-scheme: dark)')
+    const on = () => setSystemDark(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#16181b' : '#f4f2ee')
+  }, [dark])
   const [sidebar, setSidebar] = useState(() => window.innerWidth >= 900)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [tool, setTool] = useState<Tool>('none')
   const [penColor, setPenColor] = useState(PEN_COLORS[2])
   const [loading, setLoading] = useState<string | null>(null)
+  const [loadingQuestion, setLoadingQuestion] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const [placement, setPlacement] = useState<Placement | null>(null)
   const [captions, setCaptions] = useState(false)
   const startedPageRef = useRef<string | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const [restore, setRestore] = useState<{ text: string; n: number } | null>(null)
+
+  /** Cancels whatever request is running and gives the question back to the input. */
+  const cancelRequest = (question?: string) => {
+    abortRef.current?.abort()
+    abortRef.current = null
+    setLoading(null)
+    setPlacement(null)
+    if (question) setRestore({ text: question, n: Date.now() })
+  }
 
   useEffect(() => {
     useStore.getState().load()
@@ -83,13 +107,18 @@ export default function App() {
     player.stop()
     setTool('none')
     setLoading(choice === 'same_page' ? 'Je complète ton dessin…' : 'Je prépare ton explication…')
+    setLoadingQuestion(question)
+    abortRef.current?.abort()
+    const ctrl = new AbortController()
+    abortRef.current = ctrl
     try {
       let ctx: LessonContext
       if (choice === 'same_page' && subject && page) ctx = { kind: 'same_page', subjectTitle: subject.title, page }
       else if (choice === 'new_page' && subject) ctx = { kind: 'new_page', subjectTitle: subject.title, previousPages: subject.pages }
       else ctx = { kind: 'new_subject' }
 
-      const lesson = await generateLesson(settings, question, ctx)
+      const lesson = await generateLesson(settings, question, ctx, ctrl.signal)
+      if (ctrl.signal.aborted) return
 
       if (ctx.kind === 'same_page') {
         const all = [...ctx.page.segments, ...lesson.segments]
@@ -110,11 +139,15 @@ export default function App() {
         startPlaying(newPage)
       }
     } catch (e) {
+      if (e instanceof CancelledError || ctrl.signal.aborted) return
       console.error(e)
       setNotice(e instanceof AIError ? e.message : 'Oups, quelque chose s’est mal passé. Réessaie.')
       if (e instanceof AIError && /clé/i.test(e.message)) setSettingsOpen(true)
     } finally {
-      setLoading(null)
+      if (abortRef.current === ctrl) {
+        abortRef.current = null
+        setLoading(null)
+      }
     }
   }
 
@@ -128,6 +161,9 @@ export default function App() {
     if (!page || !subject) return generate(question, 'first')
     player.pause()
     setPlacement({ question, suggestion: null, thinking: true })
+    abortRef.current?.abort()
+    const ctrl = new AbortController()
+    abortRef.current = ctrl
     try {
       const suggestion = await suggestPlacement(
         settings,
@@ -135,9 +171,11 @@ export default function App() {
         subject.title,
         page,
         subject.pages.filter((p) => p.id !== page.id).map((p) => p.title),
+        ctrl.signal,
       )
       setPlacement((cur) => (cur && cur.question === question ? { ...cur, suggestion, thinking: false } : cur))
     } catch {
+      if (ctrl.signal.aborted) return
       setPlacement((cur) => (cur && cur.question === question ? { ...cur, thinking: false } : cur))
     }
   }
@@ -211,7 +249,7 @@ export default function App() {
                   <button
                     key={c}
                     className={'color-dot' + (c === penColor ? ' on' : '')}
-                    style={{ background: c }}
+                    style={{ background: ink(c, dark) }}
                     onClick={() => {
                       setPenColor(c)
                       if (tool === 'none' || tool === 'eraser') setTool('pen')
@@ -244,6 +282,7 @@ export default function App() {
               onAnnotations={setAnn}
               tool={page ? tool : 'none'}
               penColor={penColor}
+              dark={dark}
               onPenDetected={() => {}}
             />
             {!page && !loading && (
@@ -272,6 +311,9 @@ export default function App() {
                   </svg>
                 </div>
                 <p>{loading}</p>
+                <button className="pill cancel-btn" onClick={() => cancelRequest(loadingQuestion)}>
+                  <Icon name="close" size={18} /> Annuler
+                </button>
               </div>
             )}
           </div>
@@ -284,6 +326,7 @@ export default function App() {
             disabled={!!loading}
             placeholder={page ? 'Une question de suivi ?' : 'Pose ta question… ex : explique-moi la photosynthèse'}
             onNotice={setNotice}
+            restore={restore}
           />
         </footer>
       </main>
@@ -299,9 +342,10 @@ export default function App() {
           pageTitle={page.title}
           subjectTitle={subject.title}
           suggestion={placement.thinking ? null : placement.suggestion}
-          onCancel={() => setPlacement(null)}
+          onCancel={() => cancelRequest(placement.question)}
           onChoose={(c) => {
             const q = placement.question
+            abortRef.current?.abort()
             setPlacement(null)
             generate(q, c)
           }}

@@ -5,10 +5,12 @@ import { PAGE_H, PAGE_W, type Page, type Segment } from '../types'
 import type { Settings } from './store'
 
 export class AIError extends Error {}
+/** Thrown when the user cancels a request. */
+export class CancelledError extends Error {}
 
 type Msg = { role: 'system' | 'user' | 'assistant'; content: string }
 
-async function chat(settings: Settings, messages: Msg[], maxTokens = 6000): Promise<string> {
+async function chat(settings: Settings, messages: Msg[], maxTokens = 6000, signal?: AbortSignal): Promise<string> {
   if (!settings.apiKey) throw new AIError('Ajoute ta clé API dans les réglages (⚙︎) pour poser des questions.')
   const url = settings.baseUrl.replace(/\/+$/, '') + '/chat/completions'
   let res: Response
@@ -17,8 +19,10 @@ async function chat(settings: Settings, messages: Msg[], maxTokens = 6000): Prom
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${settings.apiKey}` },
       body: JSON.stringify({ model: settings.model, messages, temperature: 0.6, max_tokens: maxTokens }),
+      signal,
     })
   } catch {
+    if (signal?.aborted) throw new CancelledError()
     throw new AIError("Impossible de joindre l'IA. Vérifie ta connexion internet (ou l'adresse de l'API dans les réglages).")
   }
   if (!res.ok) {
@@ -28,7 +32,13 @@ async function chat(settings: Settings, messages: Msg[], maxTokens = 6000): Prom
     if (res.status === 404 || /model/i.test(body)) throw new AIError(`Modèle « ${settings.model} » introuvable. Choisis-en un autre dans les réglages.`)
     throw new AIError(`Erreur de l'IA (${res.status}). ${body.slice(0, 160)}`)
   }
-  const data = await res.json()
+  let data: any
+  try {
+    data = await res.json()
+  } catch {
+    if (signal?.aborted) throw new CancelledError()
+    throw new AIError("La réponse de l'IA est illisible.")
+  }
   const content = data?.choices?.[0]?.message?.content
   if (typeof content !== 'string' || !content.trim()) throw new AIError("L'IA a renvoyé une réponse vide.")
   return content
@@ -119,7 +129,7 @@ const pageSummary = (p: Page, max = 1800) => {
   return t.length > max ? t.slice(0, max) + '…' : t
 }
 
-export async function generateLesson(settings: Settings, question: string, ctx: LessonContext): Promise<Lesson> {
+export async function generateLesson(settings: Settings, question: string, ctx: LessonContext, signal?: AbortSignal): Promise<Lesson> {
   let region: Box = { x: 40, y: 30, w: PAGE_W - 80, h: PAGE_H - 60 }
   let system = `Tu es Esquisse, un professeur bienveillant qui explique en dessinant sur un tableau blanc, pendant qu'une voix lit ton explication.\n${DRAWING_GUIDE}\n${TEACHING_RULES}`
   let user = ''
@@ -150,12 +160,13 @@ Réponds UNIQUEMENT avec un objet JSON valide : {"title":"Sous-titre court","seg
   let lastErr: unknown
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      raw = extractJson(await chat(settings, messages))
+      raw = extractJson(await chat(settings, messages, 6000, signal))
       if (Array.isArray(raw?.segments) && raw.segments.length) break
       throw new AIError("La réponse de l'IA ne contient pas d'explication.")
     } catch (e) {
       lastErr = e
       raw = null
+      if (e instanceof CancelledError || signal?.aborted) throw new CancelledError()
       if (e instanceof AIError && /clé|joindre|Modèle|crédit/i.test(e.message)) throw e
     }
   }
@@ -194,6 +205,7 @@ export async function suggestPlacement(
   subjectTitle: string,
   page: Page,
   otherPages: string[],
+  signal?: AbortSignal,
 ): Promise<{ choice: FollowUpChoice; reason: string }> {
   const free = largestFreeRect(page.segments.flatMap((s) => s.elements))
   const freePct = Math.round(((free.w * free.h) / (PAGE_W * PAGE_H)) * 100)
@@ -215,6 +227,7 @@ Nouvelle question : « ${question} »`
         { role: 'user', content: user },
       ],
       300,
+      signal,
     ),
   )
   const choice: FollowUpChoice = ['same_page', 'new_page', 'new_subject'].includes(raw?.choice) ? raw.choice : 'new_page'

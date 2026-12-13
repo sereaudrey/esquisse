@@ -157,6 +157,22 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <span className="muted small">Par défaut : https://api.mammouth.ai/v1 (toute API compatible OpenAI fonctionne).</span>
         </label>
 
+        <h3>Apparence</h3>
+        <div className="segmented" role="radiogroup" aria-label="Thème">
+          {(
+            [
+              ['auto', 'Automatique'],
+              ['light', 'Clair'],
+              ['dark', 'Sombre'],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} role="radio" aria-checked={settings.theme === v} className={settings.theme === v ? 'on' : ''} onClick={() => updateSettings({ theme: v })}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <span className="muted small">« Automatique » suit le réglage clair/sombre de l’iPad.</span>
+
         <h3>Voix</h3>
         <label>
           Voix française
