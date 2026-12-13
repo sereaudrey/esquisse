@@ -9,13 +9,13 @@ export class AIError extends Error {}
 export class NoRoomError extends Error {}
 
 const MIN_FOLLOW_W = 600
-const MIN_FOLLOW_H = 330
+const MIN_FOLLOW_H = 250
 const MIN_FOLLOW_SCALE = 0.72
 
 /** Whether a page still has a free area big enough for a follow-up drawing. */
 export function hasRoom(page: Page) {
   const r = largestFreeRect(page.segments.flatMap((s) => s.elements))
-  return r.w >= MIN_FOLLOW_W && r.h >= MIN_FOLLOW_H
+  return r.w >= MIN_FOLLOW_W && r.h >= MIN_FOLLOW_H && r.w * r.h >= 600 * 340
 }
 
 /** Thrown when the user cancels a request. */
