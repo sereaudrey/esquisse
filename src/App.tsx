@@ -289,6 +289,7 @@ export default function App() {
               tool={page ? tool : 'none'}
               penColor={penColor}
               dark={dark}
+              viewKey={page?.id}
               onPenDetected={() => {}}
             />
             {!page && !loading && (
