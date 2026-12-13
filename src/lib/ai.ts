@@ -1,10 +1,23 @@
-import { fitSegments, largestFreeRect, uid, type Box } from '../drawing/geometry'
+import { bbox, fitSegments, largestFreeRect, uid, unionBox, type Box } from '../drawing/geometry'
 import { contentBottom, normalizeElements, tidyLayout } from '../drawing/layout'
 import { ICON_NAMES } from '../drawing/icons'
 import { PAGE_H, PAGE_W, type Page, type Segment } from '../types'
 import type { Settings } from './store'
 
 export class AIError extends Error {}
+/** Thrown when a follow-up would have to be shrunk too much to fit on the page. */
+export class NoRoomError extends Error {}
+
+const MIN_FOLLOW_W = 600
+const MIN_FOLLOW_H = 330
+const MIN_FOLLOW_SCALE = 0.72
+
+/** Whether a page still has a free area big enough for a follow-up drawing. */
+export function hasRoom(page: Page) {
+  const r = largestFreeRect(page.segments.flatMap((s) => s.elements))
+  return r.w >= MIN_FOLLOW_W && r.h >= MIN_FOLLOW_H
+}
+
 /** Thrown when the user cancels a request. */
 export class CancelledError extends Error {}
 
@@ -103,7 +116,7 @@ const TEACHING_RULES = `
 - Ne mets jamais un "text" par-dessus un "rect" : pour du texte encadré, utilise "note".
 - Une icône illustre UNE idée précise et se place juste à gauche du mot-clé qu'elle illustre (icône size ~90, texte qui commence 70 unités après son centre, aligné verticalement). Pas d'icônes décoratives isolées ni alignées sans texte.
 - Les flèches relient deux éléments (de bord à bord) sans les traverser.
-- Préfère peu d'éléments bien espacés : 15 à 30 au total. Garde de l'espace vide.
+- Préfère peu d'éléments bien espacés : 12 à 25 au total. Garde de l'espace vide : n'occupe pas plus des 3/4 de la page, pour laisser une zone libre (de préférence une bande en bas) aux questions de suivi.
 `
 
 const FORMAT_NEW = `
@@ -147,7 +160,7 @@ export async function generateLesson(settings: Settings, question: string, ctx: 
     system += `
 ## Format de réponse
 C'est une question de suivi : tu COMPLÈTES une page déjà dessinée. Dessine UNIQUEMENT dans la zone libre : ${regionText(region)}.
-Sois plus bref que pour une page entière (2 à 5 segments, éléments compacts, petit sous-titre "medium" en haut de la zone). Pas de nouveau titre de page.
+Sois plus bref que pour une page entière (2 à 5 segments, 4 à 10 éléments, petit sous-titre "medium" en haut de la zone). Garde des tailles de texte normales (medium/small) et mets moins de choses plutôt que de les rapetisser. Pas de nouveau titre de page.
 Réponds UNIQUEMENT avec un objet JSON valide : {"title":"Sous-titre court","segments":[{"narration":"…","elements":[…]}]}`
     user = `Page « ${ctx.page.title} » (sujet « ${ctx.subjectTitle} »). Ce qui a déjà été expliqué : ${pageSummary(ctx.page)}\n\nQuestion de suivi de l'élève : « ${question} »`
   }
@@ -183,6 +196,8 @@ Réponds UNIQUEMENT avec un objet JSON valide : {"title":"Sous-titre court","seg
 
   if (ctx.kind === 'same_page') {
     const existing = ctx.page.segments.flatMap((s) => s.elements)
+    const box = unionBox(segments.flatMap((s) => s.elements).map(bbox))
+    if (box && Math.min(region.w / box.w, region.h / box.h) < MIN_FOLLOW_SCALE) throw new NoRoomError()
     segments = tidyLayout(fitSegments(segments, region), existing)
     const bottom = contentBottom(segments.flatMap((s) => s.elements))
     if (bottom > PAGE_H - 20) segments = fitSegments(segments, { x: region.x, y: region.y, w: region.w, h: PAGE_H - 20 - region.y })
@@ -231,5 +246,7 @@ Nouvelle question : « ${question} »`
     ),
   )
   const choice: FollowUpChoice = ['same_page', 'new_page', 'new_subject'].includes(raw?.choice) ? raw.choice : 'new_page'
-  return { choice: choice === 'same_page' && freePct < 10 ? 'new_page' : choice, reason: String(raw?.reason ?? '') }
+  if (choice === 'same_page' && !hasRoom(page))
+    return { choice: 'new_page', reason: 'Ce dessin est presque plein : je te propose de continuer sur une nouvelle page pour que ce soit bien lisible.' }
+  return { choice, reason: String(raw?.reason ?? '') }
 }

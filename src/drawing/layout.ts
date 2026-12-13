@@ -162,7 +162,7 @@ export function tidyLayout(segments: Segment[], fixed: DrawEl[] = []): Segment[]
     let dy = 0
     for (let guard = 0; guard < 60; guard++) {
       const b = { ...u.box, y: u.box.y + dy }
-      const hit = placed.find((p) => overlapRatio(b, p) > 0.06)
+      const hit = placed.find((p) => overlapRatio(expand(b, 6), p) > 0.015)
       if (!hit) break
       dy = hit.y + hit.h + GAP - u.box.y
     }
